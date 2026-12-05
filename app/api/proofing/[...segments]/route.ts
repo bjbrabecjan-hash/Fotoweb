@@ -156,6 +156,17 @@ export async function POST(req: NextRequest, context: Context) {
       if (input.action !== "publish" && input.action !== "hide") throw new ProofError(400, "Neplatná akce.");
       return json({ review: await publishFeedback(id, input.action === "publish") });
     }
+    if (endpoint === "admin/rename") {
+      const input = await body(req);
+      const id = textField(input.id, 36, true);
+      const title = textField(input.title, 120, true);
+      const album = await transaction(db => {
+        const album = findAlbum(db, id);
+        album.title = title;
+        return publicAlbum(album);
+      }, { albumId: id });
+      return json({ album });
+    }
     if (endpoint === "admin/delete") {
       const input = await body(req);
       await deleteAlbum(textField(input.id, 36, true), textField(input.title, 120, true));
