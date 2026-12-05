@@ -160,9 +160,11 @@ export async function POST(req: NextRequest, context: Context) {
       const input = await body(req);
       const id = textField(input.id, 36, true);
       const title = textField(input.title, 120, true);
+      const clientName = input.clientName === undefined ? undefined : textField(input.clientName, 120, true);
       const album = await transaction(db => {
         const album = findAlbum(db, id);
         album.title = title;
+        if (clientName !== undefined) album.clientName = clientName;
         return publicAlbum(album);
       }, { albumId: id });
       return json({ album });
