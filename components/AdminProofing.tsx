@@ -55,7 +55,7 @@ export function AdminProofing() {
   const [copied, setCopied] = useState(false);
   const [selectedOnly, setSelectedOnly] = useState(false);
   const [preview, setPreview] = useState<string | null>(null);
-  const [action, setAction] = useState<"archive" | "reopen" | "rotate" | "delete" | null>(null);
+  const [action, setAction] = useState<"archive" | "reopen" | "rotate" | "delete" | "rename" | null>(null);
   const [deleteTitle, setDeleteTitle] = useState("");
   const album = albums.find(item => item.id === activeId);
   async function refresh() {
@@ -92,6 +92,22 @@ export function AdminProofing() {
       const result = await proofRequest("admin/create", { title: form.get("title"), clientName: form.get("clientName"), message: form.get("message"), expiresAt: new Date(`${form.get("expiresAt")}T23:59:59`).toISOString() });
       updateAlbum(result.album); setActiveId(result.album.id); setShare({ id: result.album.id, code: result.code }); setCreate(false); setCopied(false);
     } catch (error) { setError((error as Error).message); } finally { setBusy(false); }
+  }
+  async function renameAlbum(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!album || busy) return;
+    const title = new FormData(event.currentTarget).get("title");
+    setBusy(true);
+    setError("");
+    try {
+      const result = await proofRequest("admin/rename", { id: album.id, title });
+      setAlbums(items => items.map(item => item.id === album.id ? result.album : item));
+      setAction(null);
+    } catch (error) {
+      setError((error as Error).message);
+    } finally {
+      setBusy(false);
+    }
   }
   async function upload(files: FileList | null) {
     if (!album || !files?.length || busy) return;
@@ -157,7 +173,7 @@ export function AdminProofing() {
     <ErrorNotice message={error} />
     <div className="pf-admin-layout"><aside className="pf-album-list" aria-label="Seznam galerií"><div className="pf-list-title">Galerie <span>{albums.length}</span><button className="pf-icon-button" aria-label="Obnovit galerie" disabled={busy} onClick={() => { void refresh().catch(error => setError(error.message)); }}><RefreshCw size={15} /></button></div>{!albums.length && <p className="pf-list-empty">Zatím tu není žádná galerie. Začněte tlačítkem „Nová galerie“.</p>}{albums.map(item => <button className={`pf-album-item ${item.id === activeId ? "is-active" : ""}`} key={item.id} disabled={busy} onClick={() => { setActiveId(item.id); setSelectedOnly(item.status === "submitted"); setError(""); }}><span className={`pf-status pf-status-${item.status}`}>{statusLabels[item.status]}</span><strong>{item.title}</strong><span>{item.clientName} · {item.photos.length} fotek</span><small>{item.selected.length} vybraných · do {proofDate(item.expiresAt)}</small></button>)}</aside>
       <section className="pf-album-detail">{!album ? <div className="pf-empty"><FolderPlus size={36} /><h2>Prostor pro další příběh.</h2><p>Vytvořte galerii, nahrajte fotografie a předejte klientovi přístupový kód.</p><button className="pf-button pf-secondary" onClick={() => setCreate(true)}>Vytvořit první galerii</button></div> : <>
-        <div className="pf-detail-heading"><div><p className="pf-eyebrow">{album.clientName}</p><h2>{album.title}</h2><p>Platnost do {proofDate(album.expiresAt)} · {statusLabels[album.status]}</p></div><div className="pf-detail-actions"><button className="pf-text-button" disabled={busy || album.status === "archived"} onClick={() => setAction("rotate")}>Nový přístupový kód</button>{album.status === "submitted" && <button className="pf-text-button" disabled={busy} onClick={() => setAction("reopen")}>Otevřít výběr k úpravě</button>}{album.status !== "archived" && <button className="pf-text-button" disabled={busy} onClick={() => setAction("archive")}>Uzavřít galerii</button>}</div></div>
+        <div className="pf-detail-heading"><div><p className="pf-eyebrow">{album.clientName}</p><h2>{album.title}</h2><p>Platnost do {proofDate(album.expiresAt)} · {statusLabels[album.status]}</p></div><div className="pf-detail-actions"><button className="pf-text-button" disabled={busy} onClick={() => { setError(""); setAction("rename"); }}>Upravit název</button><button className="pf-text-button" disabled={busy || album.status === "archived"} onClick={() => setAction("rotate")}>Nový přístupový kód</button>{album.status === "submitted" && <button className="pf-text-button" disabled={busy} onClick={() => setAction("reopen")}>Otevřít výběr k úpravě</button>}{album.status !== "archived" && <button className="pf-text-button" disabled={busy} onClick={() => setAction("archive")}>Uzavřít galerii</button>}</div></div>
         {share?.id === album.id && <div className="pf-share"><div><p className="pf-eyebrow">Předejte klientovi · kód se zobrazí pouze nyní</p><strong>{share.code}</strong><span>{typeof window !== "undefined" ? window.location.origin : ""}/pro-klienty/galerie</span></div><button className="pf-button pf-secondary" onClick={copyCode}>{copied ? <Check size={17} /> : <Copy size={17} />}{copied ? "Zkopírováno" : "Kopírovat pozvánku"}</button></div>}
         {album.message && <p className="pf-album-message">Vzkaz pro klienta: {album.message}</p>}
         {album.status === "submitted" && <div className="pf-success"><Heart size={23} /><div><strong>Výběr klienta je odeslaný · Počet fotografií: {album.selected.length}</strong><p>{proofDate(album.submittedAt!)} · {notificationLabels[album.notification]}</p>{album.notification !== "sent" && <button className="pf-text-button" disabled={busy || !mailConfigured} onClick={() => void doAction("retry")}>Znovu zkusit e-mailové upozornění</button>}</div></div>}
@@ -171,8 +187,22 @@ export function AdminProofing() {
       </>}</section></div>
     </>}
     {create && <ProofDialog label="Nová galerie" close={() => { if (!busy) setCreate(false); }}><form className="pf-create-form" onSubmit={createAlbum}><button type="button" className="pf-icon-button pf-form-close" disabled={busy} aria-label="Zavřít formulář" onClick={() => setCreate(false)}><X /></button><p className="pf-eyebrow">Nový příběh</p><h2>Vytvořit galerii</h2><label className="pf-label">Název galerie<input autoFocus className="pf-input" name="title" placeholder="Podzimní focení Novákových" required maxLength={120} /></label><label className="pf-label">Jméno klienta<input className="pf-input" name="clientName" placeholder="Rodina Novákova" required maxLength={120} /></label><label className="pf-label">Galerie dostupná do<input className="pf-input" type="date" name="expiresAt" required min={new Date().toISOString().slice(0, 10)} defaultValue={new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10)} /></label><label className="pf-label">Vzkaz klientovi<textarea className="pf-input" name="message" maxLength={2000} placeholder="Vyberte si své oblíbené fotografie…" /></label><ErrorNotice message={error} /><button className="pf-button" disabled={busy}>{busy ? "Vytvářím…" : "Vytvořit a získat kód"}<ArrowRight size={17} /></button></form></ProofDialog>}
+    {action === "rename" && album && (
+      <ProofDialog label="Upravit název galerie" close={() => { if (!busy) { setAction(null); setError(""); } }}>
+        <form className="pf-confirm" onSubmit={renameAlbum}>
+          <h2>Upravit název galerie</h2>
+          <label className="pf-label">
+            Název galerie
+            <input autoFocus className="pf-input" name="title" defaultValue={album.title} required maxLength={120} disabled={busy} />
+          </label>
+          <ErrorNotice message={error} />
+          <button className="pf-button" disabled={busy}>{busy ? "Ukládám…" : "Uložit název"}</button>
+          <button type="button" className="pf-text-button" disabled={busy} onClick={() => { setAction(null); setError(""); }}>Zrušit</button>
+        </form>
+      </ProofDialog>
+    )}
     {action === "delete" && album && <ProofDialog label="Smazat galerii" close={() => { if (!busy) setAction(null); }}><form className="pf-confirm" onSubmit={event => { event.preventDefault(); void confirmDelete(); }}><h2>Smazat galerii „{album.title}“?</h2><p>Trvale odstraníte galerii, všechny její náhledy, výběr i vzkaz klienta. Přístupový kód přestane fungovat. Smazání nelze vrátit.</p><label className="pf-label">Pro potvrzení napište název galerie<input autoFocus className="pf-input" value={deleteTitle} onChange={event => setDeleteTitle(event.target.value)} disabled={busy} autoComplete="off" required /></label><ErrorNotice message={error} /><button className="pf-button pf-delete-confirm" disabled={busy || deleteTitle !== album.title}>{busy ? "Mažu…" : "Trvale smazat galerii"}</button><button type="button" className="pf-text-button" disabled={busy} onClick={() => setAction(null)}>Zpět</button></form></ProofDialog>}
-    {action && action !== "delete" && <ProofDialog label="Potvrdit změnu galerie" close={() => { if (!busy) setAction(null); }}><div className="pf-confirm"><h2>{action === "archive" ? "Uzavřít galerii?" : action === "rotate" ? "Vygenerovat nový kód?" : "Otevřít výběr k úpravě?"}</h2><p>{action === "archive" ? "Klient ztratí přístup. Fotografie a jeho výběr zůstanou uložené v administraci. V této verzi je uzavření trvalé." : action === "rotate" ? "Původní kód a přihlášení klienta přestanou fungovat. Nový kód si zkopírujte a předejte klientovi." : "Klient bude moci svůj výběr znovu změnit a odeslat. Aktuální výběr zatím zůstane zachovaný."}</p><ErrorNotice message={error} /><button className="pf-button" disabled={busy} onClick={() => void doAction(action)}>{busy ? "Ukládám…" : "Potvrdit změnu"}</button><button autoFocus className="pf-text-button" disabled={busy} onClick={() => setAction(null)}>Zpět</button></div></ProofDialog>}
+    {action && action !== "delete" && action !== "rename" && <ProofDialog label="Potvrdit změnu galerie" close={() => { if (!busy) setAction(null); }}><div className="pf-confirm"><h2>{action === "archive" ? "Uzavřít galerii?" : action === "rotate" ? "Vygenerovat nový kód?" : "Otevřít výběr k úpravě?"}</h2><p>{action === "archive" ? "Klient ztratí přístup. Fotografie a jeho výběr zůstanou uložené v administraci. V této verzi je uzavření trvalé." : action === "rotate" ? "Původní kód a přihlášení klienta přestanou fungovat. Nový kód si zkopírujte a předejte klientovi." : "Klient bude moci svůj výběr znovu změnit a odeslat. Aktuální výběr zatím zůstane zachovaný."}</p><ErrorNotice message={error} /><button className="pf-button" disabled={busy} onClick={() => void doAction(action)}>{busy ? "Ukládám…" : "Potvrdit změnu"}</button><button autoFocus className="pf-text-button" disabled={busy} onClick={() => setAction(null)}>Zpět</button></div></ProofDialog>}
     {current && album && <ProofDialog label={current.name} close={() => setPreview(null)}><div className="pf-lightbox"><button autoFocus className="pf-icon-button pf-lightbox-close" aria-label="Zavřít náhled" onClick={() => setPreview(null)}><X /></button><img src={photoUrl(album, current.id)} alt={current.name} /><p className="pf-lightbox-controls">{current.name}{album.selected.includes(current.id) && <span className="pf-status pf-status-submitted">Vybráno klientem</span>}</p></div></ProofDialog>}
   </ProofShell>;
 }
