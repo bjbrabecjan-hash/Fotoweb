@@ -87,6 +87,13 @@ try {
   assert.equal(imageResponse.status, 200); assert.equal(imageResponse.headers.get("content-type"), "image/jpeg");
   assert.deepEqual(Buffer.from(await imageResponse.arrayBuffer()), image);
   let current = (await call("gallery")).album;
+  const correctedTitle = "Podzimní focení Novákových";
+  const rename = { id: made.album.id, title: `  ${correctedTitle}  ` };
+  await call("admin/rename", rename, client, 401);
+  await call("admin/rename", { ...rename, title: "   " }, admin, 400);
+  const renamed = await call("admin/rename", rename, admin);
+  assert.deepEqual(renamed.album, { ...current, title: correctedTitle });
+  assert.equal((await call("gallery")).album.title, correctedTitle);
   await call("save", { selected: ["invalid-id"], note: "", revision: current.revision }, client, 400);
   const saved = await call("save", { selected: [photo.id], note: "Prosím přirozené barvy.", revision: current.revision });
   await call("save", { selected: [], note: "staré okno", revision: current.revision }, client, 409);
@@ -104,6 +111,7 @@ try {
   assert.equal((await fetch(imageUrl, { headers: { Cookie: other.cookie } })).status, 401);
   await stop(); await start();
   const persisted = (await call("gallery")).album;
+  assert.equal(persisted.title, correctedTitle);
   assert.deepEqual(persisted.selected, [photo.id]); assert.equal(persisted.note, "Prosím přirozené barvy."); assert.equal(persisted.status, "submitted");
   await call("admin/reopen", { id: made.album.id }, admin);
   const rotated = await call("admin/rotate", { id: made.album.id }, admin);
@@ -113,10 +121,10 @@ try {
   await call("admin/archive", { id: made.album.id }, admin);
   await call("gallery", undefined, client, 401);
   await call("login", { code: rotated.code }, client, 410);
-  await call("admin/delete", { id: made.album.id, title: made.album.title }, client, 401);
-  await call("admin/delete", { id: made.album.id, title: made.album.title }, admin, 403, "https://cizi-web.example");
+  await call("admin/delete", { id: made.album.id, title: correctedTitle }, client, 401);
+  await call("admin/delete", { id: made.album.id, title: correctedTitle }, admin, 403, "https://cizi-web.example");
   await call("admin/delete", { id: made.album.id, title: "Jiný název" }, admin, 409);
-  await call("admin/delete", { id: made.album.id, title: made.album.title }, admin);
+  await call("admin/delete", { id: made.album.id, title: correctedTitle }, admin);
   await assert.rejects(readFile(path.join(folder, "photos", made.album.id, `${photo.id}.jpg`)), error => error.code === "ENOENT");
   assert.equal((await call("admin", undefined, admin)).albums.some(album => album.id === made.album.id), false);
   assert.equal((await fetch(imageUrl, { headers: { Cookie: admin.cookie } })).status, 404);
@@ -126,7 +134,7 @@ try {
   assert.equal((await call("admin", undefined, admin)).albums.some(album => album.id === made.album.id), false);
   await call("admin/logout", {}, admin);
   await call("admin", undefined, admin, 401);
-  console.log("PASS: gallery creation, private upload/media, code access, autosave, conflict detection, submit locking, mail fallback, album isolation, restart persistence, code revocation, archive, CSRF, logout.");
+  console.log("PASS: gallery creation and renaming, private upload/media, code access, autosave, conflict detection, submit locking, mail fallback, album isolation, restart persistence, code revocation, archive, CSRF, logout.");
 } catch (error) {
   console.error(error); console.error(output); process.exitCode = 1;
 } finally { await stop(); await rm(folder, { recursive: true, force: true }); }
