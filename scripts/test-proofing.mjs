@@ -91,8 +91,9 @@ try {
   const rename = { id: made.album.id, title: `  ${correctedTitle}  ` };
   await call("admin/rename", rename, client, 401);
   await call("admin/rename", { ...rename, title: "   " }, admin, 400);
-  const renamed = await call("admin/rename", rename, admin);
-  assert.deepEqual(renamed.album, { ...current, title: correctedTitle });
+  await call("admin/rename", { ...rename, clientName: "   " }, admin, 400);
+  const renamed = await call("admin/rename", { ...rename, clientName: "  Žlebková  " }, admin);
+  assert.deepEqual(renamed.album, { ...current, title: correctedTitle, clientName: "Žlebková" });
   assert.equal((await call("gallery")).album.title, correctedTitle);
   await call("save", { selected: ["invalid-id"], note: "", revision: current.revision }, client, 400);
   const saved = await call("save", { selected: [photo.id], note: "Prosím přirozené barvy.", revision: current.revision });
@@ -112,6 +113,7 @@ try {
   await stop(); await start();
   const persisted = (await call("gallery")).album;
   assert.equal(persisted.title, correctedTitle);
+  assert.equal(persisted.clientName, "Žlebková");
   assert.deepEqual(persisted.selected, [photo.id]); assert.equal(persisted.note, "Prosím přirozené barvy."); assert.equal(persisted.status, "submitted");
   await call("admin/reopen", { id: made.album.id }, admin);
   const rotated = await call("admin/rotate", { id: made.album.id }, admin);
